@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Plano 3D Carlos III</title>
+<meta name="claude:search" content="Plano 3D interactivo de las calles de la zona de Carlos III en La Habana, calcado de un plano en papel, con aspecto de aplicación de mapas. Se buscan calles, se toca cada territorio para ver las calles que lo rodean y anotar sus fechas de abierto y cerrado, y un punto azul marca la ubicación actual, y se gira y acerca el mapa.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@font-face{font-family:'Inter';font-weight:400;font-display:swap;src:url(vendor/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-weight:500;font-display:swap;src:url(vendor/inter-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-weight:600;font-display:swap;src:url(vendor/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-weight:700;font-display:swap;src:url(vendor/inter-latin-700-normal.woff2) format('woff2')}
+/* mapa a pantalla completa; buscador arriba, controles a la derecha, ficha abajo */
+:root{--suelo:#e9ebef;--panel:#ffffff;--tinta:#1c2430;--suave:#667085;--linea:#e4e7ec;--acento:#1765e0;--tenue:#f2f4f7;
+--sombra:0 1px 2px rgba(16,24,40,.10),0 6px 20px rgba(16,24,40,.14);--sans:'Inter',system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--panel:#1f2430;--tinta:#f0f2f7;--suave:#a3acbd;--linea:#343b4b;--acento:#7eabff;--tenue:#2a3040;color-scheme:dark}}
+:root[data-theme="dark"]{--panel:#1f2430;--tinta:#f0f2f7;--suave:#a3acbd;--linea:#343b4b;--acento:#7eabff;--tenue:#2a3040;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--suelo);color:var(--tinta);font-family:var(--sans)}
+#app{position:relative;height:100%;overflow:hidden}
+#app>canvas{position:absolute;inset:0;display:block}
+#mapa{touch-action:none}
+#rot{pointer-events:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,[role=option]:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.panel{background:var(--panel);box-shadow:var(--sombra);border-radius:16px}
+#arriba{z-index:4;position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));max-width:380px}
+#buscador{display:flex;align-items:center;gap:10px;padding:0 8px 0 12px;height:46px;border-radius:10px;background:var(--tenue)}
+#buscador:focus-within{outline:2px solid var(--acento)}
+#buscador svg{flex:none;color:var(--suave)}
+#q{flex:1;min-width:0;height:100%;border:0;background:none;outline:0;font-size:16px;font-weight:500}
+#q::placeholder{color:var(--suave);font-weight:400}
+#borrar{width:36px;height:36px;border-radius:50%;color:var(--suave);font-size:18px}
+#lista{max-height:min(300px,40vh);overflow:auto;margin:8px 0 0;padding:0;list-style:none}
+#lista li{padding:11px 12px;border-radius:10px;font-size:14px;cursor:pointer}
+#lista li:hover,#lista li[aria-selected="true"]{background:var(--tenue)}
+#controles{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:16px;display:flex;flex-direction:column;align-items:center;margin-bottom:env(safe-area-inset-bottom,0px);gap:8px;transition:bottom .25s}
+#controles button{width:44px;height:44px;display:grid;place-items:center;font-weight:700;font-size:13px}
+#brujula,#b3d{border-radius:50%!important}
+#zoom{display:flex;flex-direction:column;border-radius:22px;overflow:hidden}
+#zoom button{font-size:22px!important;font-weight:400!important}
+#zoom button+button{border-top:1px solid var(--linea)}
+#aguja{transform-origin:16px 16px}
+#ficha{position:absolute;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:380px;padding:14px 16px}
+.cab{display:flex;align-items:center;gap:12px}
+#muestra{width:36px;height:36px;border-radius:10px;flex:none}
+.cab div{flex:1;min-width:0}
+#tit{margin:0;font-size:17px;font-weight:700;line-height:1.25}
+#sub{margin:1px 0 0;font-size:12.5px;color:var(--suave)}
+#quitar{width:36px;height:36px;border-radius:50%;background:var(--tenue)!important;flex:none}
+#cruz{display:grid;grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr);gap:5px 10px;align-items:center;margin-top:10px;font-size:12.5px;font-weight:600;line-height:1.25;text-align:center}
+#c0,#c1{grid-column:1/4}
+#c2{text-align:right}#c3{text-align:left}
+#icono{height:34px;border-radius:5px;background:#ffb020}
+#aviso{position:absolute;inset:45% 24px auto;text-align:center;color:#475467}
+#fila{display:flex;gap:8px}
+#lupa{width:50px;height:50px;flex:none;display:grid;place-items:center;border-radius:50%;border:2px solid #d9a520}
+#lupa[aria-expanded="true"]{background:#fdf0c4}
+#arriba,#fila{pointer-events:none}
+#fila>*,#busqueda,#capas{pointer-events:auto}
+#busqueda{margin-top:8px;padding:12px;max-height:calc(100vh - 90px);overflow:auto}
+.cabecera{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;grid-column:1/-1}
+.cabecera h2{margin:0;font-size:15px}
+.cabecera button{height:34px;padding:0 12px;border-radius:99px;border:1px solid #d9a520;font-size:12.5px;font-weight:600}
+#calle-vista .cabecera{margin-bottom:8px}
+.vista.entra{animation:entra .22s ease-out}
+.vista.entra.izq{animation-name:entra-izq}
+@keyframes entra{from{opacity:0;transform:translateX(28px)}}
+@keyframes entra-izq{from{opacity:0;transform:translateX(-28px)}}
+@media (prefers-reduced-motion:reduce){.vista.entra{animation:none}}
+#terr{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#terr label{display:block;min-width:0;font-size:12px;font-weight:600;color:var(--suave)}
+#terr label.ancho,#terr p,#ir{grid-column:1/-1}
+#terr input{display:block;width:100%;height:40px;margin-top:3px;padding:0 10px;border:1px solid var(--linea);border-radius:10px;background:var(--tenue);color:var(--tinta);font-size:16px}
+#terr input:focus{outline:2px solid #d9a520}
+#terr p{margin:0;font-size:13px;font-weight:600;color:#c4362f}
+#ir{height:42px;border-radius:10px;background:linear-gradient(#f7d667,#d9a520);color:#3b2a00;font-weight:700}
+#capas{display:flex;padding:0 4px;border-radius:25px}
+#capas button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;height:50px;padding:0 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+#capas i{position:relative;width:30px;height:18px;border-radius:99px;background:#aab2c0;transition:background .2s}
+#capas i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s}
+#capas [aria-checked="true"] i{background:var(--c)}
+#capas [aria-checked="true"] i::after{transform:translateX(12px)}
+#ver-registro{width:100%;height:42px;margin-top:12px;border-radius:10px;background:var(--acento);color:var(--panel);font-weight:700;font-size:14px}
+#registro{width:min(420px,calc(100vw - 24px));max-height:85vh;overflow:auto;padding:16px;border:0;border-radius:16px;background:var(--panel);color:var(--tinta);box-shadow:var(--sombra)}
+#registro::backdrop{background:rgba(16,24,40,.5)}
+#registro h2{margin:0;font-size:18px}#registro h3{margin:18px 0 0;font-size:14px}
+#registro p{margin:6px 0 0;font-size:13px}
+#registro label{display:block;margin-top:10px;font-size:12px;font-weight:600;color:var(--suave)}
+#registro input,#registro textarea{display:block;width:100%;margin-top:3px;padding:9px 10px;border:1px solid var(--linea);border-radius:10px;background:var(--tenue);color:var(--tinta);font:inherit;font-size:16px}
+#registro textarea{resize:vertical}
+#r-error{color:#d9443c;font-weight:600}
+#r-accion{width:100%;height:42px;margin-top:10px;border-radius:10px;background:var(--acento);color:var(--panel);font-weight:700}
+#r-salir{float:right;width:36px;height:36px;border-radius:50%;background:var(--tenue)}
+.reg{margin-top:8px;padding:10px;border:1px solid var(--linea);border-radius:10px;font-size:13px}
+.reg button{margin-top:6px;font-size:12px;font-weight:600;color:#d9443c}
+#gps{position:absolute;left:16px;right:76px;bottom:16px;max-width:320px;margin:0;padding:10px 12px;font-size:13px}
+#a-copia{width:100%;margin-top:10px;font-size:12.5px;font-weight:600;color:var(--suave);text-decoration:underline}
+#copia{width:min(420px,calc(100vw - 24px));padding:16px;border:0;border-radius:16px;background:var(--panel);color:var(--tinta)}
+#copia::backdrop{background:rgba(16,24,40,.5)}
+#copia h2{margin:0;font-size:18px}#copia p{margin:8px 0;font-size:13px}
+#copia textarea{width:100%;padding:8px;border:1px solid var(--linea);border-radius:10px;background:var(--tenue);color:var(--tinta);font-size:12px}
+#copia button{width:100%;height:42px;margin-top:8px;border-radius:10px;background:var(--tenue);font-weight:600}
+@media (min-width:760px){#arriba{right:auto;width:360px}#ficha{right:auto;width:360px}#controles{bottom:16px!important}}
+@media (prefers-reduced-motion:reduce){#controles{transition:none}}
+</style>
+<style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<div id="app">
+<p id="aviso">Cargando el mapa…</p>
+<div id="arriba">
+<div id="fila">
+<div id="capas" class="panel" role="group" aria-label="Mostrar u ocultar grupos">
+<button type="button" role="switch" aria-checked="true" data-g="1" style="--c:#4f8fd0"><i aria-hidden="true"></i>Grupo 1</button>
+<button type="button" role="switch" aria-checked="true" data-g="2" style="--c:#62a852"><i aria-hidden="true"></i>Grupo 2</button>
+<button type="button" role="switch" aria-checked="true" data-g="3" style="--c:#dc6794"><i aria-hidden="true"></i>Grupo 3</button>
+</div>
+<button id="lupa" class="panel" type="button" aria-label="Buscar" title="Buscar" aria-controls="busqueda" aria-expanded="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#d9a520" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8" fill="#f7d667" fill-opacity=".35"/><path d="M20.5 20.5l-5-5"/></svg></button>
+</div>
+<div id="busqueda" class="panel" hidden>
+<form id="terr" class="vista" novalidate>
+<div class="cabecera"><h2>Buscar territorio</h2><button type="button" id="a-calle">Buscar calle ›</button></div>
+<label class="ancho">Calle superior<input id="t0" list="calles" autocomplete="off"></label>
+<label>Calle izquierda<input id="t2" list="calles" autocomplete="off"></label>
+<label>Calle derecha<input id="t3" list="calles" autocomplete="off"></label>
+<label class="ancho">Calle inferior<input id="t1" list="calles" autocomplete="off"></label>
+<p id="terr-error" role="alert" hidden></p>
+<button id="ir" type="submit">Buscar</button>
+<datalist id="calles"></datalist>
+</form>
+<div id="calle-vista" class="vista" hidden>
+<div class="cabecera"><h2>Buscar calle</h2><button type="button" id="a-terr">‹ Buscar territorio</button></div>
+<div id="buscador">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+<input id="q" type="text" placeholder="Buscar calle" autocomplete="off" role="combobox" aria-controls="lista" aria-expanded="false" aria-label="Buscar calle">
+<button id="borrar" aria-label="Borrar búsqueda" hidden>✕</button>
+</div>
+<ul id="lista" role="listbox" hidden></ul>
+</div>
+<button type="button" id="a-copia">Copia de seguridad</button>
+</div>
+</div>
+<div id="controles">
+<button id="brujula" class="panel" aria-label="Volver a la vista inicial" title="Vista inicial"><svg width="32" height="32" viewBox="0 0 32 32"><g id="aguja"><path d="M16 3l5 13H11z" fill="#e0413a"/><path d="M16 29l-5-13h10z" fill="#98a2b3"/><text x="16" y="13" font-size="7" font-weight="700" text-anchor="middle" fill="#fff">N</text></g></svg></button>
+<button id="b3d" class="panel" aria-label="Cambiar entre plano y 3D">3D</button>
+<div id="zoom" class="panel"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div>
+</div>
+<section id="ficha" class="panel" aria-live="polite" hidden>
+<div class="cab"><span id="muestra"></span><div><p id="tit"></p><p id="sub"></p></div><button id="quitar" aria-label="Cerrar">✕</button></div>
+<div id="cruz"><div id="c0"></div><div id="c2"></div><div id="icono"></div><div id="c3"></div><div id="c1"></div></div>
+<button id="ver-registro">Fechas y notas</button>
+</section>
+<p id="gps" class="panel" role="status" hidden></p>
+<dialog id="copia" aria-label="Copia de seguridad">
+<h2>Copia de seguridad</h2>
+<p>Copia tus registros y guárdalos en otro sitio. Para restaurar, pega aquí la copia.</p>
+<textarea id="copia-texto" rows="6" aria-label="Texto de la copia"></textarea>
+<p id="copia-aviso" role="status"></p>
+<button id="copiar">Copiar mis registros</button><button id="restaurar">Restaurar lo pegado</button><button id="copia-salir">Cerrar</button>
+</dialog>
+<dialog id="registro" aria-labelledby="r-tit">
+<button id="r-salir" aria-label="Cerrar ventana">✕</button>
+<h2 id="r-tit"></h2><p id="r-estado"></p>
+<label><span id="r-lab"></span><input id="r-fecha" type="date"></label>
+<p id="r-error" role="alert" hidden></p>
+<button id="r-accion"></button>
+<label>Notas del territorio<textarea id="r-nota" rows="3"></textarea></label>
+<h3>Historial</h3><div id="r-lista"></div>
+</dialog>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script>
+(function(){
+const MANZANAS=[{"p":[[35.0,398.7],[125.7,398.7],[125.3,425.0],[44.0,424.0]],"s":["Zanja","Salud","Calzada de Infanta","San Francisco"],"g":2},{"p":[[136.7,400.0],[217.3,400.3],[215.7,425.7],[136.3,425.7]],"s":["Zanja","Salud","San Francisco","Espada"],"g":2},{"p":[[229.3,400.0],[305.0,401.0],[303.7,424.7],[227.7,424.7]],"s":["Zanja","Salud","Espada","Hospital"],"g":2},{"p":[[315.7,400.0],[340.0,397.7],[466.7,378.7],[468.7,419.3],[315.3,424.0]],"s":["Zanja","Salud","Hospital","Castillejo"],"g":2},{"p":[[50.7,435.3],[125.0,435.3],[121.7,507.3],[77.3,506.7]],"s":["Salud","Jesús Peregrino","Calzada de Infanta","San Francisco"],"g":2},{"p":[[136.7,435.7],[215.7,436.7],[212.7,507.3],[132.7,507.3]],"s":["Salud","Jesús Peregrino","San Francisco","Espada"],"g":2},{"p":[[226.7,436.0],[303.3,436.7],[302.7,506.7],[222.7,506.7]],"s":["Salud","Jesús Peregrino","Espada","Hospital"],"g":2},{"p":[[315.7,436.0],[469.0,430.0],[470.7,504.0],[313.3,505.3]],"s":["Salud","Jesús Peregrino","Hospital","Castillejo"],"g":2},{"p":[[81.0,517.3],[120.0,517.3],[119.0,581.3],[105.7,581.3]],"s":["Jesús Peregrino","Pocito","Calzada de Infanta","San Francisco"],"g":2},{"p":[[132.3,517.7],[210.7,518.3],[210.0,581.3],[129.0,580.7]],"s":["Jesús Peregrino","Pocito","San Francisco","Espada"],"g":2},{"p":[[312.7,517.3],[423.3,514.7],[424.7,577.7],[310.7,581.7]],"s":["Jesús Peregrino","Pocito","Hospital","Castillejo"],"g":2},{"p":[[109.3,591.7],[119.3,591.7],[118.7,614.7]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Calzada de Infanta","San Francisco"],"g":2},{"p":[[128.3,592.3],[210.7,592.7],[211.7,634.7],[126.0,635.7]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","San Francisco","Espada"],"g":2},{"p":[[222.7,517.7],[299.3,517.7],[295.3,632.7],[223.3,634.0]],"s":["Jesús Peregrino","Ave. Salvador Allende (Carlos III)","Espada","Hospital"],"kind":"hosp","note":"Territorio del hospital (cruz roja en el plano)","g":2},{"p":[[309.3,590.7],[424.7,587.7],[426.0,624.0],[307.3,629.3]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Hospital","Castillejo"],"g":2},{"p":[[481.7,375.0],[529.3,369.0],[531.0,416.0],[479.3,418.3]],"s":["Zanja","Salud","Castillejo","Soledad"],"g":1},{"p":[[540.0,364.3],[617.3,352.3],[624.7,411.7],[542.7,414.3]],"s":["Zanja","Salud","Soledad","Oquendo"],"g":1},{"p":[[627.7,350.7],[731.7,336.7],[736.0,409.3],[631.7,412.7]],"s":["Zanja","Salud","Oquendo","Márquez González"],"g":1},{"p":[[741.7,331.7],[827.3,329.3],[831.7,412.7],[779.3,409.3],[743.3,408.0]],"s":["Zanja","Salud","Márquez González","Santiago"],"g":1},{"p":[[836.7,328.3],[891.7,324.0],[896.7,419.3],[839.3,413.3]],"s":["Zanja","Salud","Santiago","Padre Valera (Belascoaín)"],"g":1},{"p":[[480.0,429.3],[531.7,425.0],[536.7,501.7],[479.3,503.3]],"s":["Salud","Jesús Peregrino","Castillejo","Soledad"],"g":1},{"p":[[543.3,424.3],[620.7,422.0],[631.0,496.7],[547.3,501.7]],"s":["Salud","Jesús Peregrino","Soledad","Oquendo"],"g":1},{"p":[[633.3,421.0],[729.3,415.3],[736.7,492.0],[639.3,496.7]],"s":["Salud","Jesús Peregrino","Oquendo","Márquez González"],"g":1},{"p":[[743.3,415.3],[832.7,421.0],[838.3,486.0],[748.3,491.0]],"s":["Salud","Jesús Peregrino","Márquez González","Santiago"],"g":1},{"p":[[840.7,422.0],[896.7,428.0],[902.7,480.0],[845.0,483.3]],"s":["Salud","Jesús Peregrino","Santiago","Padre Valera (Belascoaín)"],"g":1},{"p":[[436.7,513.3],[537.3,511.0],[540.0,573.3],[438.0,576.7]],"s":["Jesús Peregrino","Pocito","Castillejo","Soledad"],"g":1},{"p":[[548.3,510.0],[638.3,506.7],[642.0,567.3],[552.0,572.3]],"s":["Jesús Peregrino","Pocito","Soledad","Oquendo"],"g":1},{"p":[[649.0,505.0],[740.7,499.3],[745.0,561.7],[652.7,565.0]],"s":["Jesús Peregrino","Pocito","Oquendo","Márquez González"],"g":1},{"p":[[750.7,497.3],[839.3,493.3],[843.3,556.0],[755.0,560.0]],"s":["Jesús Peregrino","Pocito","Márquez González","Santiago"],"g":1},{"p":[[849.3,491.7],[902.7,488.3],[906.0,551.7],[853.3,555.3]],"s":["Jesús Peregrino","Pocito","Santiago","Padre Valera (Belascoaín)"],"g":1},{"p":[[438.7,586.7],[540.7,583.3],[542.3,617.3],[439.3,623.3]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Castillejo","Soledad"],"g":1},{"p":[[553.3,581.7],[644.0,578.3],[646.0,611.7],[555.3,616.7]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Soledad","Oquendo"],"g":1},{"p":[[654.3,576.0],[745.0,571.7],[746.0,604.0],[656.0,609.0]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Oquendo","Márquez González"],"g":1},{"p":[[754.3,570.0],[844.0,565.0],[846.0,597.3],[755.3,602.3]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Márquez González","Santiago"],"g":1},{"p":[[855.0,564.0],[906.7,561.7],[908.7,590.7],[856.0,595.0]],"s":["Pocito","Ave. Salvador Allende (Carlos III)","Santiago","Padre Valera (Belascoaín)"],"g":1},{"p":[[142.7,685.7],[200.0,684.3],[202.7,757.3],[161.0,758.3]],"s":["Ave. Salvador Allende (Carlos III)","Enrique Barnet (Estrella)","Calzada de Infanta","Xifré"],"g":2},{"p":[[210.7,683.3],[281.7,681.0],[284.0,752.3],[212.7,755.0]],"s":["Ave. Salvador Allende (Carlos III)","Enrique Barnet (Estrella)","Xifré","Plasencia"],"note":"Tiene un cuadro verde en el plano","g":2},{"p":[[291.7,680.7],[359.3,678.7],[363.3,749.0],[294.3,752.3]],"s":["Ave. Salvador Allende (Carlos III)","Enrique Barnet (Estrella)","Plasencia","Retiro"],"g":2},{"p":[[370.7,677.3],[440.7,674.3],[444.0,743.3],[374.3,746.7]],"s":["Ave. Salvador Allende (Carlos III)","Enrique Barnet (Estrella)","Retiro","Arbol Seco"],"kind":"yellow","note":"Marcada en amarillo en el plano","g":2},{"p":[[452.7,672.3],[520.7,668.7],[525.7,739.0],[456.0,742.7]],"s":["Ave. Salvador Allende (Carlos III)","Enrique Barnet (Estrella)","Arbol Seco","Subirana"],"g":2},{"p":[[164.3,770.0],[202.7,768.3],[205.0,828.3],[180.0,830.0]],"s":["Enrique Barnet (Estrella)","Maloja","Calzada de Infanta","Xifré"],"g":2},{"p":[[213.3,768.3],[284.0,766.0],[286.0,825.0],[216.0,827.3]],"s":["Enrique Barnet (Estrella)","Maloja","Xifré","Plasencia"],"g":2},{"p":[[294.3,764.3],[363.3,761.3],[365.3,821.3],[296.7,824.3]],"s":["Enrique Barnet (Estrella)","Maloja","Plasencia","Retiro"],"g":2},{"p":[[375.3,759.3],[446.0,755.3],[448.7,817.3],[377.7,820.7]],"s":["Enrique Barnet (Estrella)","Maloja","Retiro","Arbol Seco"],"g":2},{"p":[[456.7,754.3],[526.7,750.7],[530.0,812.7],[460.0,816.7]],"s":["Enrique Barnet (Estrella)","Maloja","Arbol Seco","Subirana"],"g":2},{"p":[[182.7,839.3],[206.0,838.3],[208.3,902.7],[198.7,902.7]],"s":["Maloja","Sitios","Calzada de Infanta","Xifré"],"g":2},{"p":[[216.0,837.7],[286.0,836.0],[288.7,899.3],[218.3,902.7]],"s":["Maloja","Sitios","Xifré","Plasencia"],"g":2},{"p":[[296.7,834.3],[366.0,832.0],[368.3,896.0],[299.3,899.0]],"s":["Maloja","Sitios","Plasencia","Retiro"],"g":2},{"p":[[377.3,831.0],[449.0,828.7],[451.7,893.3],[380.7,896.0]],"s":["Maloja","Sitios","Retiro","Arbol Seco"],"g":2},{"p":[[461.0,827.3],[530.7,824.0],[534.3,889.3],[464.0,892.7]],"s":["Maloja","Sitios","Arbol Seco","Subirana"],"g":2},{"p":[[202.7,912.0],[288.3,910.0],[290.7,974.0],[218.7,977.3]],"s":["Sitios","Peñalver","Calzada de Infanta","Plasencia"],"g":3},{"p":[[299.3,909.3],[369.3,906.7],[372.7,969.3],[302.0,973.3]],"s":["Sitios","Peñalver","Plasencia","Retiro"],"g":3},{"p":[[380.3,906.0],[454.0,904.0],[457.3,965.0],[383.3,968.3]],"s":["Sitios","Peñalver","Retiro","Arbol Seco"],"g":3},{"p":[[464.7,903.3],[535.3,901.7],[538.7,961.3],[467.7,964.7]],"s":["Sitios","Peñalver","Arbol Seco","Subirana"],"g":3},{"p":[[221.7,989.3],[291.3,986.7],[295.0,1075.0],[244.3,1077.3]],"s":["Peñalver","Desagüe","Calzada de Infanta","Plasencia"],"g":3},{"p":[[302.7,985.3],[322.3,984.7],[326.7,1073.3],[306.7,1074.0]],"s":["Peñalver","Desagüe","Plasencia","Retiro"],"note":"Franja estrecha 1 de 3 (contando desde Plasencia)","g":3},{"p":[[330.0,984.0],[347.3,983.3],[351.7,1071.7],[334.7,1072.7]],"s":["Peñalver","Desagüe","Plasencia","Retiro"],"note":"Franja estrecha 2 de 3 (contando desde Plasencia)","g":3},{"p":[[355.3,982.7],[373.3,982.0],[377.3,1070.7],[359.3,1071.7]],"s":["Peñalver","Desagüe","Plasencia","Retiro"],"note":"Franja estrecha 3 de 3 (contando desde Plasencia)","g":3},{"p":[[384.0,981.7],[458.3,978.3],[462.7,1064.0],[387.7,1067.7]],"s":["Peñalver","Desagüe","Retiro","Arbol Seco"],"g":3},{"p":[[468.7,976.7],[540.0,975.0],[545.7,1060.0],[473.3,1064.0]],"s":["Peñalver","Desagüe","Arbol Seco","Subirana"],"g":3},{"p":[[248.0,1089.3],[295.3,1087.3],[298.7,1164.0],[267.3,1166.0]],"s":["Desagüe","Benjumeda","Calzada de Infanta","Plasencia"],"g":3},{"p":[[307.3,1085.7],[377.7,1082.0],[381.3,1160.0],[310.7,1163.3]],"s":["Desagüe","Benjumeda","Plasencia","Retiro"],"note":"Tiene un cuadro verde en el plano","g":3},{"p":[[388.3,1081.0],[463.3,1076.7],[466.7,1156.7],[391.7,1159.0]],"s":["Desagüe","Benjumeda","Retiro","Arbol Seco"],"g":3},{"p":[[474.0,1076.0],[546.7,1072.7],[551.7,1154.0],[478.3,1157.3]],"s":["Desagüe","Benjumeda","Arbol Seco","Subirana"],"g":3},{"p":[[270.7,1176.7],[299.0,1176.0],[302.7,1258.3],[291.7,1259.0]],"s":["Benjumeda","Santo Tomas","Calzada de Infanta","Plasencia"],"g":3},{"p":[[310.0,1175.3],[382.0,1173.3],[385.0,1254.7],[313.3,1257.3]],"s":["Benjumeda","Santo Tomas","Plasencia","Retiro"],"g":3},{"p":[[392.7,1172.3],[467.3,1169.3],[472.0,1252.7],[396.0,1254.7]],"s":["Benjumeda","Santo Tomas","Retiro","Arbol Seco"],"g":3},{"p":[[479.0,1169.3],[552.7,1166.7],[559.0,1249.3],[482.7,1251.7]],"s":["Benjumeda","Santo Tomas","Arbol Seco","Subirana"],"g":3},{"p":[[293.3,1268.3],[385.3,1266.0],[389.3,1349.3],[320.7,1379.3]],"s":["Santo Tomas","Clavel","Calzada de Infanta","Retiro"],"g":3},{"p":[[396.0,1265.0],[472.7,1263.3],[476.0,1341.7],[400.0,1345.0]],"s":["Santo Tomas","Clavel","Retiro","Arbol Seco"],"g":3},{"p":[[483.3,1262.7],[559.0,1260.0],[565.0,1339.3],[487.3,1342.7]],"s":["Santo Tomas","Clavel","Arbol Seco","Subirana"],"g":3},{"p":[[324.0,1391.7],[390.7,1363.3],[412.7,1441.0],[337.7,1447.7]],"s":["Clavel","Santa Marta","Calzada de Infanta","Calle diagonal (sin rótulo)"],"g":3},{"p":[[402.7,1361.7],[477.3,1358.3],[479.0,1437.7],[424.0,1441.0]],"s":["Clavel","Santa Marta","Calle diagonal (sin rótulo)","Arbol Seco"],"g":3},{"p":[[488.0,1356.0],[566.0,1351.7],[571.3,1434.0],[489.3,1436.7]],"s":["Clavel","Santa Marta","Arbol Seco","Subirana"],"g":3},{"p":[[340.7,1460.7],[418.3,1456.7],[449.0,1563.3],[366.7,1567.3]],"s":["Santa Marta","(Ave. Manglar)","Calzada de Infanta","Calle diagonal (sin rótulo)"],"g":3},{"p":[[430.0,1456.7],[480.7,1454.0],[485.3,1561.7],[460.0,1563.3]],"s":["Santa Marta","(Ave. Manglar)","Calle diagonal (sin rótulo)","Arbol Seco"],"g":3},{"p":[[491.7,1452.7],[572.7,1448.7],[580.7,1556.7],[496.7,1560.0]],"s":["Santa Marta","(Ave. Manglar)","Arbol Seco","Subirana"],"g":3}];
+const ROTULOS=[["ZANJA",267,392,64,0],["SALUD",262,430,52,0],["JESÚS PEREGRINO",307,511,134,0],["POCITO",169,585,55,0],["POCITO",369,582,55,-1],["AVE. SALVADOR ALLENDE (CARLOS III)",330,663,383,-2],["ENRIQUE BARNET (ESTRELLA)",300,758,226,-2],["MALOJA",411,825,62,-1],["SITIOS",340,901,48,-1],["PEÑALVER",416,972,82,-1],["DESAGÜE",426,1075,74,-2],["BENJUMEDA",432,1165,96,-1],["SANTO TOMAS",442,1257,114,-1],["CLAVEL",436,1351,64,-2],["SANTA MARTA",457,1446,117,-1],["(AVE. MANGLAR)",518,1570,186,-1],["SAN FRANCISCO",126,472,118,88],["ESPADA",217,476,58,88],["HOSPITAL",303,569,72,88],["ARAMBURU",416,386,88,88],["CASTILLEJO",475,462,88,87],["CASTILLEJO",429,567,88,87],["SOLEDAD",538,460,72,85],["OQUENDO",636,460,74,83],["MÁRQUEZ GONZÁLEZ",744,457,156,85],["SANTIAGO",841,449,76,84],["PADRE VALERA (BELASCOAÍN)",911,466,290,86],["CALZADA DE INFANTA",150,793,220,75],["SUBIRANA",545,850,104,85],["XIFRÉ",211,861,46,86],["PLASENCIA",292,877,84,87],["RETIRO",372,861,56,87],["ARBOL SECO",456,863,94,87]];
+const $=id=>document.getElementById(id);
+const aviso=$('aviso'), app=$('app');
+if(!window.THREE||!THREE.OrbitControls){aviso.textContent='No se pudo cargar three.js. Revisa la conexión y vuelve a abrir la página.';return}
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true})}catch(e){aviso.textContent='Este navegador no puede mostrar gráficos 3D (WebGL).';return}
+const DPR=Math.min(window.devicePixelRatio||1,3);
+renderer.setPixelRatio(DPR);renderer.setClearColor(0xe9ebef);
+const lz=renderer.domElement;lz.id='mapa';
+const capa=document.createElement('canvas');capa.id='rot';
+app.prepend(lz,capa);
+const k=capa.getContext('2d');
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(40,1,20,14000);
+
+/* luz y sombras */
+scene.add(new THREE.HemisphereLight(0xffffff,0x9aa3b8,0.68));
+const sol=new THREE.DirectionalLight(0xffffff,0.43);sol.position.set(-675,900,-480);sol.castShadow=true;scene.add(sol);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+sol.shadow.mapSize.set(2048,2048);sol.shadow.bias=-0.0008;
+Object.assign(sol.shadow.camera,{left:-900,right:900,top:900,bottom:-900,near:100,far:2800});sol.shadow.camera.updateProjectionMatrix();
+
+/* coordenadas de la foto (px) -> mundo */
+const X=x=>x-480, Z=y=>y-960, ALTO=11;
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function prisma(pts,alto,color,base){
+  const s=new THREE.Shape(pts.map(p=>new THREE.Vector2(X(p[0]),-Z(p[1]))));
+  const g=new THREE.ExtrudeGeometry(s,{depth:alto,bevelEnabled:false});
+  g.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(g,mat(color));m.position.y=base||0;m.receiveShadow=true;return m;
+}
+const rect=(x1,y1,x2,y2)=>[[x1,y1],[x2,y1],[x2,y2],[x1,y2]];
+function cinta(grupo,x1,y1,x2,y2,ancho,alto,y,material){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(x2-x1,y2-y1),alto,ancho),material);
+  m.position.set(X((x1+x2)/2),y,Z((y1+y2)/2));m.rotation.y=-Math.atan2(y2-y1,x2-x1);grupo.add(m);return m;
+}
+
+/* terreno, borde y calles */
+const PIE=[[18,378],[215,382],[318,379],[466,359],[630,336],[745,323],[902,309],[930,614],[740,632],[534,648],[558,880],[595,1590],[350,1590],[328,1460],[282,1268],[236,1090],[190,915],[178,914],[105,662],[113,640]];
+scene.add(prisma(rect(-4000,-4000,5000,6000),1,0xe9ebef,-3));
+const centro=PIE.reduce((a,p)=>[a[0]+p[0]/PIE.length,a[1]+p[1]/PIE.length],[0,0]);
+/* cada grupo tiene su propia zona de suelo: al apagarlo desaparece entera.
+   Una zona es una o varias partes; una parte es lo que cumple todos sus límites (<=0) */
+const sur=(x,y)=>y-(686-(x-143)*0.045);
+const ZONAS={
+  1:[[x=>469-x,(x,y)=>y-510],[x=>424-x,(x,y)=>510-y,sur]],
+  2:[[x=>x-481,(x,y)=>y-510],[x=>x-438,(x,y)=>510-y,sur],
+     [x=>x-575,(x,y)=>(629-(x-307)*0.062)-y,(x,y)=>y-(912-(x-203)*0.03)]],
+  3:[[(x,y)=>(904-(x-200)*0.045)-y]]
+};
+const visible={1:true,2:true,3:true}, losas={};
+for(const g in ZONAS){losas[g]=new THREE.Group();scene.add(losas[g])}
+function recortar(pts,f){
+  const r=[];
+  pts.forEach((a,i)=>{
+    const b=pts[(i+1)%pts.length], u=f(a[0],a[1]), v=f(b[0],b[1]);
+    if(u<=0)r.push(a);
+    if(u*v<0){const t=u/(u-v);r.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}
+  });
+  return r;
+}
+function enZonas(pts,alto,color,base){
+  for(const g in ZONAS)ZONAS[g].forEach(parte=>{
+    const r=parte.reduce(recortar,pts);
+    if(r.length>2)losas[g].add(prisma(r,alto,color,base));
+  });
+}
+const enZonaVisible=(x,y)=>[1,2,3].some(g=>visible[g]&&ZONAS[g].some(p=>p.every(f=>f(x,y)<=0)));
+enZonas([[13,372],[215,376],[318,373],[465,353],[629,330],[744,317],[908,303],[937,620],[741,639],[541,655],[565,880],[602,1597],[345,1597],[322,1462],[276,1270],[230,1092],[185,921],[173,920],[98,663],[108,638]],1,0xd3d8e1,-2);
+enZonas(PIE,1,0xffffff,-1);
+
+/* manzanas */
+const COLOR={1:0xc3ddf7,2:0xcdebc2,3:0xf8d0de}, BORDE={1:0x84abd4,2:0x8dbb80,3:0xd690aa}, SEL=0xffb020;
+const pintar=(m,c)=>{m.material[0].color.set(c);m.material[1].color.set(c).multiplyScalar(0.84)};
+const borde=(m,color)=>m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color})));
+const grupos=[], tocables=[];
+MANZANAS.forEach((b,i)=>{
+  const g=new THREE.Group();
+  const m=prisma(b.p,ALTO,COLOR[b.g]);
+  m.material=[mat(COLOR[b.g]),mat(new THREE.Color(COLOR[b.g]).multiplyScalar(0.84))];
+  m.castShadow=true;borde(m,BORDE[b.g]);
+  m.userData.i=i;g.add(m);tocables.push(m);
+  g.userData={m,color:COLOR[b.g]};scene.add(g);grupos.push(g);
+});
+/* detalles dibujados en el plano: se mueven con su manzana */
+const dentro=(p,x,y)=>{let d=false;for(let i=0,j=p.length-1;i<p.length;j=i++){if((p[i][1]>y)!=(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])d=!d}return d};
+function enA(r,alto,color,base){
+  const cx=(r[0][0]+r[2][0])/2, cy=(r[0][1]+r[2][1])/2, i=MANZANAS.findIndex(b=>dentro(b.p,cx,cy));
+  if(i<0)return;
+  const m=prisma(r,alto,color,base===undefined?ALTO:base);borde(m,0xc4a99c);
+  m.castShadow=true;m.userData.i=i;grupos[i].add(m);tocables.push(m);
+}
+const A=(x,y)=>[20+x/3,320+y/3], rA=(a,b,c,d)=>rect(...A(a,b),...A(c,d));
+enA(rA(618,672,815,892),7,0xf0ded4);
+enA(rA(668,892,742,922),5,0xf0ded4);
+enA(rA(690,608,737,672),4,0xf0ded4);
+enA(rA(760,625,828,660),4,0xf0ded4);
+[[655,705],[757,712],[652,812],[752,815]].forEach(p=>enA(rA(p[0],p[1],p[0]+28,p[1]+28),1,0xfaf1e8,ALTO+7));
+enA(rA(873,815,975,857),5,0xeed7d2);
+enA(rA(862,868,998,925),5,0xeed7d2);
+enA(rect(258.3,682,282,714),0.8,0x8fcf8c);
+enA(rect(334,1084,378,1122.7),0.8,0x8fcf8c);
+const CRUZ=A(717,770);
+
+/* calles: tramos pegados a las manzanas que dan a ellas */
+function tramos(nombre,vale){
+  const avenida=nombre.indexOf('Carlos III')>=0, lista=[], manz=new Set();
+  MANZANAS.forEach((b,i)=>{
+    if(vale&&!vale(b))return;
+    const p=b.p, n=p.length;
+    const cx=p.reduce((s,q)=>s+q[0],0)/n, cy=p.reduce((s,q)=>s+q[1],0)/n;
+    /* cada borde se clasifica por hacia dónde mira: arriba, abajo, izquierda o derecha */
+    p.forEach((a,j)=>{
+      const c=p[(j+1)%n],dx=c[0]-a[0],dy=c[1]-a[1],l=Math.hypot(dx,dy);
+      let nx=-dy/l,ny=dx/l;
+      if(nx*((a[0]+c[0])/2-cx)+ny*((a[1]+c[1])/2-cy)<0){nx=-nx;ny=-ny}
+      const lado=Math.abs(ny)>Math.abs(nx)?(ny<0?0:1):(nx<0?2:3);
+      if(b.s[lado]!==nombre)return;
+      /* las franjas estrechas solo tocan la calle por los extremos del conjunto */
+      const franja=/^Franja estrecha (\d)/.exec(b.note||'');
+      if(franja&&((lado===2&&franja[1]!=='1')||(lado===3&&franja[1]!=='3')))return;
+      manz.add(i);
+      const mx=(a[0]+c[0])/2,my=(a[1]+c[1])/2;
+      let hueco=0;
+      for(let t=2;t<=60&&!hueco;t++)if(MANZANAS.some(o=>o!==b&&dentro(o.p,mx+nx*t,my+ny*t)))hueco=t;
+      const sep=hueco?hueco/2:(avenida?20:6), ancho=avenida?(hueco?Math.min(32,hueco*0.75):30):9;
+      const ex=dx/l*9,ey=dy/l*9;
+      lista.push([a[0]+nx*sep-ex,a[1]+ny*sep-ey,c[0]+nx*sep+ex,c[1]+ny*sep+ey,ancho]);
+    });
+  });
+  return {lista,total:manz.size};
+}
+/* avenidas principales en amarillo */
+const matAvenida=mat(0xffe3a1);
+['Ave. Salvador Allende (Carlos III)','Calzada de Infanta','Padre Valera (Belascoaín)'].forEach((n,j)=>[1,2,3].forEach(g=>
+  tramos(n,b=>b.g===g).lista.forEach(s=>cinta(losas[g],s[0],s[1],s[2],s[3],s[4]+(j?3:0),0.6,0.3+j*0.05,matAvenida).receiveShadow=true)));
+/* paseo central de Carlos III */
+[[135,657,282,651],[293,650,358,647],[368,647,518,636],[532,636.5,648,630.7],[658,628.5,747,624],[757,623,847,618],[857,617,910,613]].forEach(([x1,y1,x2,y2])=>
+  enZonas([[x1,y1-2.25],[x2,y2-2.25],[x2,y2+2.25],[x1,y1+2.25]],2.4,0xbfdcb2,0));
+const activa=b=>visible[b.g];
+const resaltado=new THREE.Group();scene.add(resaltado);
+const matCalle=new THREE.MeshBasicMaterial({color:0x1a73e8});
+
+/* cámara */
+const controls=new THREE.OrbitControls(camera,lz);
+controls.screenSpacePanning=false;controls.maxPolarAngle=1.15;controls.minDistance=160;controls.maxDistance=7000;
+controls.enableDamping=true;controls.dampingFactor=0.12;
+controls.mouseButtons={LEFT:THREE.MOUSE.PAN,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE};
+controls.touches={ONE:null,TWO:null}; /* los dedos se manejan aparte, más abajo */
+const TG=Math.tan(20*Math.PI/180), INCL=0.62;
+let W=1,H=1,vuelo=null,movido=false,inclinado=false;
+const calma=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+function estado(){
+  const o=camera.position.clone().sub(controls.target),d=o.length();
+  return {x:controls.target.x,z:controls.target.z,d,p:Math.acos(Math.max(-1,Math.min(1,o.y/d))),a:Math.atan2(o.x,o.z)};
+}
+function colocar(e){
+  controls.target.set(e.x,0,e.z);
+  const s=Math.sin(Math.max(e.p,0.0001));
+  camera.position.set(e.x+e.d*s*Math.sin(e.a),e.d*Math.cos(e.p),e.z+e.d*s*Math.cos(e.a));
+  camera.lookAt(controls.target);
+}
+function volar(fin,yaMismo){
+  const ini=estado();
+  let da=fin.a-ini.a;da=Math.atan2(Math.sin(da),Math.cos(da));
+  if(yaMismo||calma){vuelo=null;colocar(fin);controls.update();return}
+  vuelo={ini,fin,da,t0:performance.now()};
+}
+/* zona de pantalla libre de paneles */
+function libre(){
+  const ancho=W>=760, f=$('ficha');
+  return {x1:ancho?392:14, x2:W-(ancho?70:14), y1:ancho?36:76, y2:!ancho&&!f.hidden?H-f.offsetHeight-22:H-16};
+}
+function pantalla(x,y,z){
+  const v=new THREE.Vector3(x,y,z).project(camera);
+  return [(v.x+1)/2*W,(1-v.y)/2*H,v.z];
+}
+/* encuadra puntos del plano dentro de la zona libre */
+function encuadrar(pts,p,a,minimo,yaMismo){
+  const antes=estado(), z=libre();
+  const xs=pts.map(q=>X(q[0])),zs=pts.map(q=>Z(q[1]));
+  const e={x:(Math.min(...xs)+Math.max(...xs))/2,z:(Math.min(...zs)+Math.max(...zs))/2,d:2500,p,a};
+  for(let n=0;n<7;n++){
+    colocar(e);camera.updateMatrixWorld();
+    const s=pts.map(q=>pantalla(X(q[0]),ALTO,Z(q[1])));
+    const x1=Math.min(...s.map(q=>q[0])),x2=Math.max(...s.map(q=>q[0])),y1=Math.min(...s.map(q=>q[1])),y2=Math.max(...s.map(q=>q[1]));
+    const u=2*e.d*TG/H, dx=((x1+x2)/2-(z.x1+z.x2)/2)*u, dy=((y1+y2)/2-(z.y1+z.y2)/2)*u/Math.cos(p);
+    e.x+=dx*Math.cos(a)+dy*Math.sin(a);e.z+=-dx*Math.sin(a)+dy*Math.cos(a);
+    e.d=Math.max(minimo,Math.min(6800,e.d*Math.max((x2-x1)/(z.x2-z.x1),(y2-y1)/(z.y2-z.y1))));
+  }
+  colocar(antes);volar(e,yaMismo);
+}
+const inicial=yaMismo=>{inclinado=false;$('b3d').textContent='3D';const v=MANZANAS.filter(activa);encuadrar(v.length&&v.length<MANZANAS.length?[].concat(...v.map(b=>b.p)):PIE,0,0,300,yaMismo)};
+function medir(){
+  W=app.clientWidth;H=app.clientHeight;renderer.setSize(W,H);camera.aspect=W/H;camera.updateProjectionMatrix();
+  capa.width=W*DPR;capa.height=H*DPR;capa.style.width=W+'px';capa.style.height=H+'px';
+}
+
+/* rótulos y marcadores, dibujados nítidos sobre el mapa */
+/* vías con nombre: los tramos visibles de cada calle, unidos en líneas continuas */
+let vias=[];
+function trazarVias(){
+  vias=[];
+  CALLES.forEach(n=>{
+    const t=n.toUpperCase(), segs=tramos(n,activa).lista;
+    if(!segs.length){
+      /* calles sin manzanas (solo traen el nombre en el plano) */
+      const r=ROTULOS.find(r=>r[0]===t);
+      if(r&&!MANZANAS.some(b=>b.s.includes(n))&&enZonaVisible(r[1],r[2])){
+        const g=r[4]*Math.PI/180, x=Math.cos(g)*r[3]/2, y=Math.sin(g)*r[3]/2;
+        vias.push({t,a:[r[1]-x,r[2]-y],b:[r[1]+x,r[2]+y]});
+      }
+      return;
+    }
+    const largo=q=>Math.hypot(q[2]-q[0],q[3]-q[1]);
+    const g=segs.reduce((m,q)=>largo(q)>largo(m)?q:m), ux=(g[2]-g[0])/largo(g), uy=(g[3]-g[1])/largo(g);
+    const piezas=segs.map(q=>{
+      const [a,b]=[[q[0],q[1]],[q[2],q[3]]].map(p=>({p,t:p[0]*ux+p[1]*uy})).sort((a,b)=>a.t-b.t);
+      return {a,b,d:(q[1]+q[3])/2*ux-(q[0]+q[2])/2*uy};
+    }).sort((a,b)=>a.d-b.d);
+    /* un quiebro de la calle (desplazamiento lateral) la divide en dos líneas */
+    const lineas=[];
+    piezas.forEach((q,i)=>{if(!i||q.d-piezas[i-1].d>25)lineas.push([]);lineas[lineas.length-1].push(q)});
+    lineas.forEach(l=>{
+      let v=null;const unidas=[];
+      l.sort((a,b)=>a.a.t-b.a.t).forEach(q=>{
+        if(v&&q.a.t<=v.b.t+40){if(q.b.t>v.b.t)v.b=q.b}else{v={a:q.a,b:q.b};unidas.push(v)}
+      });
+      unidas.forEach(v=>vias.push({t,a:v.a.p,b:v.b.p}));
+    });
+  });
+}
+/* parte de una línea que cabe en la pantalla, como fracciones de 0 a 1 */
+function enPantalla(p,q){
+  let t0=0,t1=1;const dx=q[0]-p[0],dy=q[1]-p[1];
+  for(const [d,e] of [[-dx,p[0]],[dx,W-p[0]],[-dy,p[1]],[dy,H-p[1]]]){
+    if(!d){if(e<0)return null}
+    else if(d<0)t0=Math.max(t0,e/d);else t1=Math.min(t1,e/d);
+  }
+  return t0<t1?[t0,t1]:null;
+}
+const PRINCIPAL=/CARLOS III|INFANTA|BELASCOAÍN/;
+function dibujar(){
+  k.setTransform(DPR,0,0,DPR,0,0);k.clearRect(0,0,W,H);
+  const e=estado(), escala=H/(2*e.d*TG);
+  const base=Math.max(7.2,Math.min(14.5,escala*17));
+  k.textAlign='center';k.textBaseline='middle';
+  const buscada=calle.toUpperCase(), puestos=[], hechos=[];
+  const prioridad=t=>t===buscada?0:PRINCIPAL.test(t)?1:2;
+  const lineas=[];
+  vias.forEach(v=>{
+    const a=pantalla(X(v.a[0]),ALTO+1,Z(v.a[1])), b=pantalla(X(v.b[0]),ALTO+1,Z(v.b[1]));
+    if(a[2]>1||b[2]>1)return;
+    const r=enPantalla(a,b);
+    if(r)lineas.push({t:v.t,a,b,r,l:Math.hypot(b[0]-a[0],b[1]-a[1])*(r[1]-r[0])});
+  });
+  lineas.sort((a,b)=>prioridad(a.t)-prioridad(b.t)||b.l-a.l).forEach(({t:txt,a,b,r,l})=>{
+    let g=Math.atan2(b[1]-a[1],b[0]-a[0]);
+    if(Math.abs(Math.cos(g))>0.12?Math.cos(g)<0:Math.sin(g)<0)g+=Math.PI;
+    const p=PRINCIPAL.test(txt), sel=txt===buscada, fs=sel?Math.max(11,base):base*(p?1.05:1);
+    k.save();
+    k.font=(p||sel?'700 ':'600 ')+fs+'px Inter, system-ui, sans-serif';
+    if('letterSpacing' in k)k.letterSpacing=(fs*0.04)+'px';
+    const largo=k.measureText(txt).width, radio=fs*0.45;
+    /* las calles largas repiten su nombre; si el sitio está ocupado se prueba más a un lado */
+    const veces=l<largo*0.45?0:Math.max(1,Math.round(l/420));
+    for(let n=0;n<veces;n++){
+      for(const corre of [0,-0.25,0.25,-0.4,0.4]){
+        const u=r[0]+(r[1]-r[0])*(n+0.5+corre)/veces, c=[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];
+        if(hechos.some(h=>h[0]===txt&&Math.hypot(h[1]-c[0],h[2]-c[1])<240))break;
+        /* círculos a lo largo del texto para saber si pisa a otro ya puesto */
+        const mios=[];
+        for(let t=-largo/2+radio;t<=largo/2;t+=radio*1.5)mios.push([c[0]+Math.cos(g)*t,c[1]+Math.sin(g)*t]);
+        if(mios.some(m=>puestos.some(o=>Math.hypot(m[0]-o[0],m[1]-o[1])<radio+o[2])))continue;
+        mios.forEach(m=>puestos.push([m[0],m[1],radio]));hechos.push([txt,c[0],c[1]]);
+        k.save();k.translate(c[0],c[1]);k.rotate(g);
+        if(sel){
+          const h=fs+9, w=largo+14;
+          k.beginPath();k.moveTo(-w/2,-h/2);k.arc(w/2,0,h/2,-1.5708,1.5708);k.arc(-w/2,0,h/2,1.5708,4.7124);k.closePath();
+          k.fillStyle='#0b4fb3';k.fill();k.lineWidth=1.5;k.strokeStyle='#fff';k.stroke();
+        }else{k.lineWidth=3;k.lineJoin='round';k.strokeStyle='rgba(255,255,255,.9)';k.strokeText(txt,0,0)}
+        k.fillStyle=sel?'#fff':p?'#5c4408':'#3d4759';k.fillText(txt,0,0);
+        k.restore();
+        break;
+      }
+    }
+    k.restore();
+  });
+  if('letterSpacing' in k)k.letterSpacing='0px';
+  /* hospital */
+  const h=pantalla(X(CRUZ[0]),ALTO+9+(actual>=0&&dentro(MANZANAS[actual].p,CRUZ[0],CRUZ[1])?grupos[actual].position.y:0),Z(CRUZ[1]));
+  const t=Math.max(7,Math.min(13,escala*16)), hosp=MANZANAS.findIndex(b=>dentro(b.p,CRUZ[0],CRUZ[1]));
+  if(hosp<0||grupos[hosp].visible){
+  k.beginPath();k.arc(h[0],h[1],t,0,7);k.fillStyle='#d93a4a';k.fill();k.lineWidth=2;k.strokeStyle='#fff';k.stroke();
+  k.fillStyle='#fff';k.fillRect(h[0]-t*0.55,h[1]-t*0.17,t*1.1,t*0.34);k.fillRect(h[0]-t*0.17,h[1]-t*0.55,t*0.34,t*1.1);
+  }
+  /* marcador de la manzana elegida */
+  if(actual>=0){
+    const [cx,cy]=medio(actual), s=pantalla(X(cx),ALTO+grupos[actual].position.y,Z(cy));
+    k.save();k.translate(s[0],s[1]);
+    k.beginPath();k.ellipse(0,0,6,2.5,0,0,7);k.fillStyle='rgba(16,24,40,.28)';k.fill();
+    k.beginPath();k.moveTo(0,0);k.bezierCurveTo(-4,-9,-12,-14,-12,-23);k.arc(0,-23,12,Math.PI,0);k.bezierCurveTo(12,-14,4,-9,0,0);
+    k.fillStyle='#e0413a';k.fill();k.lineWidth=2;k.strokeStyle='#fff';k.stroke();
+    k.beginPath();k.arc(0,-23,4.2,0,7);k.fillStyle='#fff';k.fill();k.restore();
+  }
+  /* punto de ubicación actual; el círculo claro es el margen de error del GPS */
+  if(yo&&enZonaVisible(yo.x,yo.y)){
+    const u=pantalla(X(yo.x),ALTO+1,Z(yo.y));
+    k.beginPath();k.arc(u[0],u[1],Math.max(14,Math.min(90,yo.margen*escala)),0,7);k.fillStyle='rgba(26,115,232,.16)';k.fill();
+    k.beginPath();k.arc(u[0],u[1],8,0,7);k.fillStyle='#1a73e8';k.fill();k.lineWidth=3;k.strokeStyle='#fff';k.stroke();
+  }
+  /* brújula: el norte del plano está inclinado, igual que en la rosa del papel */
+  const o=pantalla(e.x,0,e.z), n=pantalla(e.x+42.7,0,e.z-90.4);
+  $('aguja').style.transform='rotate('+Math.atan2(n[0]-o[0],o[1]-n[1])+'rad)';
+}
+const medio=i=>{const p=MANZANAS[i].p;return p.reduce((a,q)=>[a[0]+q[0]/p.length,a[1]+q[1]/p.length],[0,0])};
+
+/* ficha, selección y búsqueda */
+let actual=-1, calle='', total=0, extras=[];
+function ficha(){
+  const f=$('ficha'), c=$('cruz');
+  if(actual>=0){
+    const b=MANZANAS[actual];
+    f.hidden=false;c.hidden=$('ver-registro').hidden=false;
+    $('muestra').style.background='#'+COLOR[b.g].toString(16).padStart(6,'0');
+    $('tit').textContent='Territorio '+(actual+1);
+    $('sub').textContent='Grupo '+b.g+' · '+estadoTexto(actual)+(b.note?' · '+b.note:'');
+    b.s.forEach((s,n)=>$('c'+n).textContent=s);
+  }else if(calle){
+    f.hidden=false;c.hidden=$('ver-registro').hidden=true;
+    $('muestra').style.background='#1a73e8';
+    $('tit').textContent=calle;
+    $('sub').textContent=total?total+(total===1?' territorio da':' territorios dan')+' a esta calle':'El plano solo trae su nombre, sin recorrido dibujado';
+  }else f.hidden=true;
+  $('controles').style.bottom=f.hidden?'16px':(f.offsetHeight+22)+'px';
+}
+function elegir(i,seguir){
+  if(actual>=0)pintar(grupos[actual].userData.m,grupos[actual].userData.color);
+  extras.forEach(j=>pintar(grupos[j].userData.m,grupos[j].userData.color));extras=[];
+  actual=i;
+  if(i>=0)pintar(grupos[i].userData.m,SEL);
+  ficha();
+  if(i<0)return;
+  /* si la manzana queda tapada o fuera de vista, el mapa se desplaza hacia ella */
+  const [cx,cy]=medio(i), s=pantalla(X(cx),ALTO,Z(cy)), z=libre();
+  if(seguir&&(s[0]<z.x1||s[0]>z.x2||s[1]<z.y1+30||s[1]>z.y2)){
+    const e=estado();volar({x:X(cx),z:Z(cy),d:Math.min(e.d,1400),p:e.p,a:e.a});
+  }
+}
+function buscar(nombre){
+  calle=nombre;
+  resaltado.children.slice().forEach(m=>{m.geometry.dispose();resaltado.remove(m)});
+  const t=nombre?tramos(nombre,activa):{lista:[],total:0};total=t.total;
+  $('q').value=nombre;$('borrar').hidden=!nombre;
+  elegir(-1);
+  if(!nombre)return;
+  t.lista.forEach(s=>cinta(resaltado,s[0],s[1],s[2],s[3],s[4],1.4,ALTO+0.4,matCalle));
+  let pts=t.lista.reduce((r,s)=>r.concat([[s[0],s[1]],[s[2],s[3]]]),[]);
+  if(!pts.length){const v=vias.find(v=>v.t===nombre.toUpperCase());if(!v)return;pts=[v.a,v.b]}
+  const e=estado();encuadrar(pts,e.p,e.a,850);
+}
+const limpio=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const nombres=new Set(['Aramburu']);
+MANZANAS.forEach(b=>b.s.forEach(s=>{if(s.indexOf('diagonal')<0)nombres.add(s)}));
+const CALLES=Array.from(nombres).sort((a,b)=>a.replace('(','').localeCompare(b.replace('(',''),'es'));
+let opciones=[], marcada=-1;
+function abrir(filtro){
+  const l=$('lista');l.textContent='';marcada=-1;
+  opciones=CALLES.filter(n=>limpio(n).includes(limpio(filtro))&&(MANZANAS.some(b=>activa(b)&&b.s.includes(n))||vias.some(v=>v.t===n.toUpperCase())));
+  (opciones.length?opciones:['Ninguna calle del plano coincide']).forEach(n=>{
+    const li=document.createElement('li');li.textContent=n;li.setAttribute('role','option');
+    if(opciones.length)li.onclick=()=>tomar(n);
+    l.appendChild(li);
+  });
+  l.hidden=false;$('q').setAttribute('aria-expanded','true');
+}
+function cerrar(){$('lista').hidden=true;$('q').setAttribute('aria-expanded','false')}
+function tomar(n){$('q').blur();panelT(false);buscar(n)}
+$('q').onfocus=()=>{$('q').select();abrir('')};
+$('q').oninput=()=>abrir($('q').value);
+$('q').onkeydown=e=>{
+  if(e.key==='Escape'){panelT(false);return}
+  if(!opciones.length)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();marcada=(marcada+(e.key==='ArrowDown'?1:-1)+opciones.length)%opciones.length;
+    Array.from($('lista').children).forEach((li,i)=>{li.setAttribute('aria-selected',i===marcada);if(i===marcada)li.scrollIntoView({block:'nearest'})});
+  }else if(e.key==='Enter')tomar(opciones[Math.max(marcada,0)]);
+};
+$('borrar').onclick=()=>buscar('');
+$('quitar').onclick=()=>{if(actual>=0)elegir(-1);else buscar('')};
+/* interruptores de grupo */
+function mostrar(g,ver){
+  if(visible[g]===ver)return;
+  visible[g]=losas[g].visible=ver;
+  MANZANAS.forEach((b,i)=>{if(b.g===g)grupos[i].visible=ver});
+  trazarVias();
+  $('capas').querySelector('[data-g="'+g+'"]').setAttribute('aria-checked',ver);
+  if(!ver&&actual>=0&&MANZANAS[actual].g===g)elegir(-1);
+  if(calle)buscar(tramos(calle,activa).total?calle:'');
+  if(!$('lista').hidden)abrir('');
+}
+$('capas').querySelectorAll('button').forEach(b=>b.onclick=()=>mostrar(+b.dataset.g,b.getAttribute('aria-checked')!=='true'));
+$('brujula').onclick=()=>inicial();
+$('b3d').onclick=()=>{inclinado=!inclinado;$('b3d').textContent=inclinado?'2D':'3D';const e=estado();volar({x:e.x,z:e.z,d:e.d,p:inclinado?INCL:0,a:e.a})};
+const acercar=f=>{const e=estado();e.d=Math.max(160,Math.min(7000,e.d*f));volar(e)};
+$('mas').onclick=()=>acercar(0.7);$('menos').onclick=()=>acercar(1.4);
+
+/* registro de cada territorio: períodos {a: abierto, c: cerrado}, más una sola nota en registros.notas */
+const CLAVE='territorios-registro';
+let registros={notas:{}}, lecturaFallida=false, enRegistro=-1;
+const delTerritorio=i=>registros[i+1]||[];
+const fecha=v=>v.split('-').reverse().join('/');
+function estadoTexto(i){
+  const l=delTerritorio(i), ab=l.find(r=>!r.c);
+  if(ab)return 'Abierto desde '+fecha(ab.a);
+  return l.length?'Cerrado el '+fecha(l[l.length-1].c):'Sin registros';
+}
+/* abre o cierra según el último registro; devuelve el motivo si no se puede */
+function anotar(l,f){
+  if(!f)return 'Elige una fecha.';
+  const ab=l.find(r=>!r.c);
+  if(ab){
+    if(f<ab.a)return 'No se puede cerrar antes del '+fecha(ab.a)+', cuando se abrió.';
+    ab.c=f;
+  }else{
+    const ultimo=l.length?l[l.length-1].c:'';
+    if(f<ultimo)return 'La fecha de abierto no puede ser anterior al último cierre ('+fecha(ultimo)+').';
+    l.push({a:f,c:''});
+  }
+  return null;
+}
+const nativo=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Preferences;
+async function cargar(){
+  try{
+    let t=null;
+    if(nativo())t=(await nativo().get({key:CLAVE})).value;
+    else if(window.storage){
+      try{t=(await window.storage.get(CLAVE,false)).value}catch(e){if(e&&e.code==='read_failed')throw e}
+    }else t=localStorage.getItem(CLAVE);
+    if(t)registros=JSON.parse(t);
+    /* las notas guardadas antes por fecha se juntan en la del territorio */
+    registros.notas=registros.notas||{};
+    for(const id in registros){
+      if(id==='notas')continue;
+      const antes=registros[id].map(r=>r.n).filter(Boolean);
+      if(antes.length&&!registros.notas[id])registros.notas[id]=antes.join('\n');
+      registros[id].forEach(r=>delete r.n);
+    }
+  }catch(e){lecturaFallida=true}
+  if(actual>=0)ficha();
+}
+const cargado=cargar();
+function aviso_r(texto){$('r-error').textContent=texto||'';$('r-error').hidden=!texto}
+async function guardar(){
+  ficha();
+  if(lecturaFallida)return;
+  try{
+    const t=JSON.stringify(registros);
+    if(nativo())await nativo().set({key:CLAVE,value:t});
+    else if(window.storage){if(!await window.storage.set(CLAVE,t,false))throw 0}
+    else localStorage.setItem(CLAVE,t);
+  }catch(e){aviso_r('No se pudo guardar. Este cambio se perderá al cerrar la página.')}
+}
+function hoy(){const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+function verRegistro(){
+  const l=delTerritorio(enRegistro), ab=l.find(r=>!r.c);
+  $('r-tit').textContent='Territorio '+(enRegistro+1);
+  $('r-estado').textContent=estadoTexto(enRegistro);
+  $('r-lab').textContent=ab?'Fecha de cerrado':'Fecha de abierto';
+  /* la de cerrado va vacía para no cerrar por un doble toque */
+  $('r-fecha').value=ab?'':hoy();
+  $('r-nota').value=registros.notas[enRegistro+1]||'';
+  $('r-nota').disabled=lecturaFallida;
+  $('r-accion').textContent=ab?'Cerrar territorio':'Abrir territorio';
+  $('r-accion').disabled=lecturaFallida;
+  aviso_r(lecturaFallida?'No se pudieron leer los registros guardados. Recarga la página antes de anotar.':'');
+  const caja=$('r-lista');caja.textContent=l.length?'':'Todavía no hay registros.';
+  l.slice().reverse().forEach(r=>{
+    const d=document.createElement('div');d.className='reg';
+    d.textContent='Abierto: '+fecha(r.a)+' · Cerrado: '+(r.c?fecha(r.c):'todavía no');
+    const x=document.createElement('button');x.textContent='Borrar registro';
+    x.onclick=()=>{
+      if(!x.dataset.seguro){x.dataset.seguro=1;x.textContent='Toca otra vez para borrar';return}
+      guardarNota();l.splice(l.indexOf(r),1);guardar();verRegistro();
+    };
+    d.appendChild(document.createElement('br'));d.appendChild(x);caja.appendChild(d);
+  });
+}
+function guardarNota(){
+  const t=$('r-nota').value, id=enRegistro+1;
+  if((registros.notas[id]||'')!==t){registros.notas[id]=t;guardar()}
+}
+$('ver-registro').onclick=async()=>{const i=actual;await cargado;enRegistro=i;verRegistro();$('registro').showModal()};
+$('r-accion').onclick=()=>{
+  guardarNota();
+  const l=delTerritorio(enRegistro).slice(), motivo=anotar(l,$('r-fecha').value);
+  if(motivo){aviso_r(motivo);return}
+  registros[enRegistro+1]=l;verRegistro();guardar();
+};
+$('r-nota').onchange=guardarNota;
+$('registro').onclose=guardarNota;
+$('r-salir').onclick=()=>$('registro').close();
+
+/* copia de seguridad: texto que se copia y se vuelve a pegar */
+function copiaValida(d){
+  const dia=/^\d{4}-\d\d-\d\d$/;
+  return !!d&&typeof d.notas==='object'&&d.notas!==null&&Object.keys(d).every(id=>id==='notas'||(Array.isArray(d[id])&&d[id].every(r=>r&&dia.test(r.a)&&(r.c===''||dia.test(r.c)))&&d[id].filter(r=>!r.c).length<2));
+}
+const avisoCopia=t=>$('copia-aviso').textContent=t;
+let confirmar=false;
+$('a-copia').onclick=async()=>{await cargado;panelT(false);confirmar=false;$('copia-texto').value='';avisoCopia('');$('restaurar').textContent='Restaurar lo pegado';$('copia').showModal()};
+$('copiar').onclick=async()=>{
+  if(lecturaFallida){avisoCopia('No se pudieron leer los registros. Cierra y abre de nuevo.');return}
+  const c=$('copia-texto');c.value=JSON.stringify(registros);
+  try{await navigator.clipboard.writeText(c.value);avisoCopia('Copiado. Pégalo en un lugar seguro.')}
+  catch(e){c.select();avisoCopia('Mantén pulsado el texto y elige Copiar.')}
+};
+$('restaurar').onclick=()=>{
+  let d=null;try{d=JSON.parse($('copia-texto').value)}catch(e){}
+  if(lecturaFallida||!copiaValida(d)){avisoCopia('Ese texto no es una copia válida.');return}
+  if(!confirmar){confirmar=true;$('restaurar').textContent='Toca otra vez para reemplazar todo';return}
+  registros=d;confirmar=false;$('restaurar').textContent='Restaurar lo pegado';avisoCopia('Registros restaurados.');guardar();
+};
+$('copia-salir').onclick=()=>$('copia').close();
+
+/* buscar territorio: la manzana rodeada por las cuatro calles indicadas */
+const LADOS=['superior','inferior','izquierda','derecha'];
+const CALLES_T=Array.from(new Set([].concat(...MANZANAS.map(b=>b.s)))).sort((a,b)=>a.localeCompare(b,'es'));
+CALLES_T.forEach(n=>{const o=document.createElement('option');o.value=n;$('calles').appendChild(o)});
+function panelT(ver){
+  $('busqueda').hidden=!ver;$('lupa').setAttribute('aria-expanded',ver);
+  if(!ver){cerrar();return}
+  $('terr-error').hidden=true;
+  if(!$('calle-vista').hidden)abrir('');
+}
+/* cambia entre buscar territorio y buscar calle */
+function vista(deCalle){
+  $('terr').hidden=deCalle;$('calle-vista').hidden=!deCalle;
+  const v=$(deCalle?'calle-vista':'terr');v.classList.add('entra');v.classList.toggle('izq',!deCalle);
+  if(deCalle)abrir('');else cerrar();
+}
+$('a-calle').onclick=()=>vista(true);
+$('a-terr').onclick=()=>vista(false);
+/* acepta el nombre completo o una parte que solo coincida con una calle */
+function reconocer(texto){
+  const t=limpio(texto.trim());
+  const exacta=CALLES_T.find(n=>limpio(n)===t);
+  if(exacta)return exacta;
+  const c=t?CALLES_T.filter(n=>limpio(n).includes(t)):[];
+  return c.length===1?c[0]:null;
+}
+function fallo(texto){const p=$('terr-error');p.textContent=texto;p.hidden=false}
+$('terr').onsubmit=e=>{
+  e.preventDefault();
+  const v=[0,1,2,3].map(n=>$('t'+n).value.trim());
+  const vacia=v.findIndex(x=>!x);
+  if(vacia>=0){fallo('Falta la calle '+LADOS[vacia]+'.');$('t'+vacia).focus();return}
+  const c=v.map(reconocer), mala=c.indexOf(null);
+  if(mala>=0){fallo('No reconozco la calle '+LADOS[mala]+'. Elige un nombre de la lista.');$('t'+mala).focus();return}
+  let halladas=[], otroOrden=false;
+  MANZANAS.forEach((b,i)=>{if(b.s.every((s,n)=>s===c[n]))halladas.push(i)});
+  if(!halladas.length){
+    const clave=a=>a.slice().sort().join('|');
+    MANZANAS.forEach((b,i)=>{if(clave(b.s)===clave(c))halladas.push(i)});
+    otroOrden=halladas.length>0;
+  }
+  if(!halladas.length){fallo('Ningún territorio del plano está rodeado por esas 4 calles.');return}
+  document.activeElement.blur();panelT(false);movido=true;
+  halladas.forEach(i=>mostrar(MANZANAS[i].g,true));
+  buscar('');elegir(halladas[0]);
+  extras=halladas.slice(1);extras.forEach(j=>pintar(grupos[j].userData.m,SEL));
+  if(extras.length)$('sub').textContent+=' · '+halladas.length+' partes resaltadas';
+  if(otroOrden)$('sub').textContent+=' · Las calles van en el orden que se ve abajo';
+  $('controles').style.bottom=($('ficha').offsetHeight+22)+'px';
+  const est=estado();encuadrar([].concat(...halladas.map(i=>MANZANAS[i].p)),est.p,est.a,850);
+};
+$('lupa').onclick=()=>panelT($('busqueda').hidden);
+const rayo=new THREE.Raycaster(), punto=new THREE.Vector2();
+let toque=null, dedos=new Set();
+lz.addEventListener('pointerdown',e=>{panelT(false);vuelo=null;movido=true;dedos.add(e.pointerId);toque=dedos.size===1&&e.button===0?[e.clientX,e.clientY]:null});
+lz.addEventListener('wheel',()=>{vuelo=null;movido=true},{passive:true});
+window.addEventListener('pointercancel',e=>{dedos.delete(e.pointerId);toque=null});
+window.addEventListener('pointerup',e=>{
+  dedos.delete(e.pointerId);
+  const t=toque;toque=null;
+  if(!t||e.target!==lz||Math.hypot(e.clientX-t[0],e.clientY-t[1])>8)return;
+  const r=lz.getBoundingClientRect();
+  punto.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  rayo.setFromCamera(punto,camera);
+  const hit=rayo.intersectObjects(tocables.filter(o=>grupos[o.userData.i].visible),false)[0];
+  elegir(hit&&hit.object.userData.i!==actual?hit.object.userData.i:-1);
+});
+/* gestos con los dedos, como en una app de mapas:
+   uno arrastra; dos acercan (pellizco), giran (retorciendo) e inclinan (subiendo o bajando a la vez) */
+function suelo(e,[px,py]){
+  const s=Math.sin(Math.max(e.p,0.0001)),c=Math.cos(e.p),sa=Math.sin(e.a),ca=Math.cos(e.a);
+  const nx=(px/W*2-1)*TG*W/H, ny=(1-py/H*2)*TG;
+  const dx=-s*sa+ca*nx-c*sa*ny, dy=Math.min(-0.08,-c+s*ny), dz=-s*ca-sa*nx-c*ca*ny;
+  const t=-e.d*c/dy;
+  return [e.x+e.d*s*sa+dx*t, e.z+e.d*s*ca+dz*t];
+}
+const toques=new Map();
+let modo='', giro=0, girando=false, arrastra=false;
+const posicion=ev=>{const r=lz.getBoundingClientRect();return [ev.clientX-r.left,ev.clientY-r.top]};
+const resta=(a,b)=>[a[0]-b[0],a[1]-b[1]], medioDe=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+function reiniciar(){modo='';giro=0;girando=false;arrastra=false;toques.forEach(t=>t.ini=t.pos)}
+lz.addEventListener('pointerdown',ev=>{
+  if(ev.pointerType!=='touch')return;
+  const p=posicion(ev);toques.set(ev.pointerId,{pos:p,ini:p});reiniciar();
+});
+const soltar=ev=>{if(toques.delete(ev.pointerId))reiniciar()};
+window.addEventListener('pointerup',soltar);window.addEventListener('pointercancel',soltar);
+window.addEventListener('pointermove',ev=>{
+  const t=toques.get(ev.pointerId);if(!t)return;
+  const par=Array.from(toques.values()).slice(0,2), antes=par.map(q=>q.pos);
+  t.pos=posicion(ev);
+  const ahora=par.map(q=>q.pos), e=estado();
+  if(par.length===1){
+    if(!arrastra){if(Math.hypot(...resta(t.pos,t.ini))<8)return;arrastra=true}
+    const a=suelo(e,antes[0]),b=suelo(e,ahora[0]);
+    e.x+=a[0]-b[0];e.z+=a[1]-b[1];
+  }else{
+    if(!modo){
+      /* decidir una sola vez si es inclinar o mover */
+      const d=par.map(q=>resta(q.pos,q.ini)), l=d.map(v=>Math.hypot(...v)), linea=resta(par[1].ini,par[0].ini);
+      if(Math.min(...l)>10){
+        const vertical=d.every(v=>Math.abs(v[1])>1.5*Math.abs(v[0]))&&d[0][1]*d[1][1]>0;
+        modo=vertical&&Math.abs(linea[0])>Math.abs(linea[1])?'inclinar':'mover';
+      }else if(Math.max(...l)>28)modo='mover';
+      else return;
+    }
+    const m0=medioDe(antes[0],antes[1]), m1=medioDe(ahora[0],ahora[1]);
+    if(modo==='inclinar'){
+      e.p=Math.max(0,Math.min(1.15,e.p-(m1[1]-m0[1])*0.007));
+      inclinado=e.p>0.15;$('b3d').textContent=inclinado?'2D':'3D';
+    }else{
+      const v0=resta(antes[1],antes[0]), v1=resta(ahora[1],ahora[0]);
+      const ancla=suelo(e,m0);
+      const d0=Math.hypot(...v0), d1=Math.hypot(...v1);
+      if(d0>20&&d1>20){
+        e.d=Math.max(160,Math.min(7000,e.d*d0/d1));
+        const da=Math.atan2(v0[0]*v1[1]-v0[1]*v1[0],v0[0]*v1[0]+v0[1]*v1[1]);
+        /* un margen antes de girar, para que un pellizco no tuerza el mapa */
+        giro+=da;
+        if(girando)e.a+=da;else if(Math.abs(giro)>0.14)girando=true;
+      }
+      const nuevo=suelo(e,m1);
+      e.x+=ancla[0]-nuevo[0];e.z+=ancla[1]-nuevo[1];
+    }
+  }
+  colocar(e);
+});
+window.addEventListener('resize',()=>{medir();if(!movido&&actual<0&&!calle)inicial(true)});
+
+/* GPS -> plano: ajuste calculado con cuatro cruces medidos en el mapa real */
+let yo=null;
+function alPlano(lat,lon){
+  const e=(lon+82.373644425)*111320*Math.cos(23.128840625*Math.PI/180), n=(lat-23.128840625)*110750;
+  return [468.75+1.02018*e+0.08743*n, 962.75+0.07574*e-1.04205*n];
+}
+/* dentro del plano, con 15 m de holgura para el error del GPS */
+const enPlano=(x,y)=>[[0,0],[15,0],[-15,0],[0,15],[0,-15]].some(d=>dentro(PIE,x+d[0],y+d[1]));
+if(navigator.geolocation)navigator.geolocation.watchPosition(pos=>{
+  const c=pos.coords, [x,y]=alPlano(c.latitude,c.longitude);
+  $('gps').hidden=true;
+  yo=c.accuracy<=150&&enPlano(x,y)?{x,y,margen:c.accuracy}:null;
+},error=>{
+  if(error.code===3)return;
+  yo=null;
+  if(error.code===1){
+    $('gps').textContent='Para ver tu punto, permite el acceso a la ubicación.';$('gps').hidden=false;
+    setTimeout(()=>$('gps').hidden=true,7000);
+  }
+},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+trazarVias();medir();inicial(true);aviso.hidden=true;
+(function ciclo(){
+  requestAnimationFrame(ciclo);
+  if(vuelo){
+    const u=Math.min(1,(performance.now()-vuelo.t0)/550), s=1-Math.pow(1-u,3), {ini,fin,da}=vuelo;
+    const m=(a,b)=>a+(b-a)*s;
+    colocar({x:m(ini.x,fin.x),z:m(ini.z,fin.z),d:m(ini.d,fin.d),p:m(ini.p,fin.p),a:ini.a+da*s});
+    if(u===1)vuelo=null;
+  }
+  controls.update();
+  grupos.forEach((g,i)=>{const meta=i===actual||extras.includes(i)?10:0;g.position.y+=(meta-g.position.y)*0.2});
+  camera.updateMatrixWorld();
+  renderer.render(scene,camera);
+  dibujar();
+})();
+})();
+</script>
+</body></html>
